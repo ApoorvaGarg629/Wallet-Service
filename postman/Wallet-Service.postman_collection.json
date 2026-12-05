@@ -1,0 +1,119 @@
+{
+  "info": {
+    "name": "Wallet Service - API Acceptance Checks",
+    "description": "Self-contained HTTP checks for account creation, deposits, transfer success/refusal, balances, and idempotency. Uses localhost:8080 and automatically captures generated account IDs.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "4 - Create source account",
+      "request": { "method": "POST", "header": [], "url": "http://localhost:8080/api/accounts" },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Source account created', function () { pm.response.to.have.status(200); });",
+        "pm.collectionVariables.set('sourceId', pm.response.json().id);",
+        "pm.collectionVariables.set('runId', pm.variables.replaceIn('{{$guid}}'));"
+      ] } }]
+    },
+    {
+      "name": "4 - Create destination account",
+      "request": { "method": "POST", "header": [], "url": "http://localhost:8080/api/accounts" },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Destination account created', function () { pm.response.to.have.status(200); });",
+        "pm.collectionVariables.set('destinationId', pm.response.json().id);"
+      ] } }]
+    },
+    {
+      "name": "4 - Deposit 1000 paise",
+      "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\"amountPaise\":1000}", "options": { "raw": { "language": "json" } } }, "url": "http://localhost:8080/api/accounts/{{sourceId}}/deposits" },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Deposit succeeds and balance is 1000 paise', function () { pm.response.to.have.status(200); pm.expect(pm.response.json().balancePaise).to.eql(1000); });"
+      ] } }]
+    },
+    {
+      "name": "4 - Transfer 300 paise",
+      "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\"fromAccountId\":\"{{sourceId}}\",\"toAccountId\":\"{{destinationId}}\",\"amountPaise\":300}", "options": { "raw": { "language": "json" } } }, "url": "http://localhost:8080/api/accounts/transfers" },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Transfer succeeds', function () { pm.response.to.have.status(200); });"
+      ] } }]
+    },
+    {
+      "name": "4 - Verify source balance is 700",
+      "request": { "method": "GET", "header": [], "url": "http://localhost:8080/api/accounts/{{sourceId}}" },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Source balance is 700 paise', function () { pm.response.to.have.status(200); pm.expect(pm.response.json().balancePaise).to.eql(700); });"
+      ] } }]
+    },
+    {
+      "name": "4 - Verify destination balance is 300",
+      "request": { "method": "GET", "header": [], "url": "http://localhost:8080/api/accounts/{{destinationId}}" },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Destination balance is 300 paise', function () { pm.response.to.have.status(200); pm.expect(pm.response.json().balancePaise).to.eql(300); });"
+      ] } }]
+    },
+    {
+      "name": "5 - Refuse transfer that would overdraw",
+      "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\"fromAccountId\":\"{{sourceId}}\",\"toAccountId\":\"{{destinationId}}\",\"amountPaise\":701}", "options": { "raw": { "language": "json" } } }, "url": "http://localhost:8080/api/accounts/transfers" },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Overdraw is refused with HTTP 409', function () { pm.response.to.have.status(409); });"
+      ] } }]
+    },
+    {
+      "name": "5 - Verify refused transfer did not change source",
+      "request": { "method": "GET", "header": [], "url": "http://localhost:8080/api/accounts/{{sourceId}}" },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Source remains at 700 paise', function () { pm.response.to.have.status(200); pm.expect(pm.response.json().balancePaise).to.eql(700); });"
+      ] } }]
+    },
+    {
+      "name": "6 - Create idempotency source account",
+      "request": { "method": "POST", "header": [], "url": "http://localhost:8080/api/accounts" },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Idempotency source created', function () { pm.response.to.have.status(200); });",
+        "pm.collectionVariables.set('idempotencySourceId', pm.response.json().id);"
+      ] } }]
+    },
+    {
+      "name": "6 - Create idempotency destination account",
+      "request": { "method": "POST", "header": [], "url": "http://localhost:8080/api/accounts" },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Idempotency destination created', function () { pm.response.to.have.status(200); });",
+        "pm.collectionVariables.set('idempotencyDestinationId', pm.response.json().id);"
+      ] } }]
+    },
+    {
+      "name": "6 - Deposit 100 paise for idempotency check",
+      "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\"amountPaise\":100}", "options": { "raw": { "language": "json" } } }, "url": "http://localhost:8080/api/accounts/{{idempotencySourceId}}/deposits" },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Idempotency test deposit succeeds', function () { pm.response.to.have.status(200); });"
+      ] } }]
+    },
+    {
+      "name": "6 - Idempotent transfer first request",
+      "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Idempotency-Key", "value": "postman-check-{{runId}}" }], "body": { "mode": "raw", "raw": "{\"fromAccountId\":\"{{idempotencySourceId}}\",\"toAccountId\":\"{{idempotencyDestinationId}}\",\"amountPaise\":30}", "options": { "raw": { "language": "json" } } }, "url": "http://localhost:8080/api/accounts/transfers" },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('First keyed transfer succeeds', function () { pm.response.to.have.status(200); });"
+      ] } }]
+    },
+    {
+      "name": "6 - Idempotent transfer repeated request",
+      "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Idempotency-Key", "value": "postman-check-{{runId}}" }], "body": { "mode": "raw", "raw": "{\"fromAccountId\":\"{{idempotencySourceId}}\",\"toAccountId\":\"{{idempotencyDestinationId}}\",\"amountPaise\":30}", "options": { "raw": { "language": "json" } } }, "url": "http://localhost:8080/api/accounts/transfers" },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Repeated keyed transfer succeeds without another debit', function () { pm.response.to.have.status(200); });"
+      ] } }]
+    },
+    {
+      "name": "6 - Verify idempotency source balance is 70",
+      "request": { "method": "GET", "header": [], "url": "http://localhost:8080/api/accounts/{{idempotencySourceId}}" },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Source was debited once', function () { pm.response.to.have.status(200); pm.expect(pm.response.json().balancePaise).to.eql(70); });"
+      ] } }]
+    },
+    {
+      "name": "6 - Verify idempotency destination balance is 30",
+      "request": { "method": "GET", "header": [], "url": "http://localhost:8080/api/accounts/{{idempotencyDestinationId}}" },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Destination was credited once', function () { pm.response.to.have.status(200); pm.expect(pm.response.json().balancePaise).to.eql(30); });"
+      ] } }]
+    }
+  ]
+}
